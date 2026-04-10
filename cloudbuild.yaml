@@ -1,0 +1,10 @@
+# Used by scripts/deploy-cloud-run.sh — builds the image in Google Cloud Build.
+substitutions:
+  _IMAGE: us-central1-docker.pkg.dev/PROJECT/REPO/doxxy:latest
+
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args: ['build', '-t', '$_IMAGE', '.']
+
+images:
+  - $_IMAGE

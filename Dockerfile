@@ -25,6 +25,13 @@ WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 
+# Payload/Next may read these at build time; defaults allow `docker build` / Cloud Build without a live DB.
+# Override with: docker build --build-arg PAYLOAD_SECRET=... --build-arg DATABASE_URL=...
+ARG DATABASE_URL=postgresql://doxxy:doxxy@127.0.0.1:5432/doxxy
+ARG PAYLOAD_SECRET=build-time-placeholder-use-32-plus-chars-minimum
+ENV DATABASE_URL=${DATABASE_URL}
+ENV PAYLOAD_SECRET=${PAYLOAD_SECRET}
+
 # Next.js collects completely anonymous telemetry data about general usage.
 # Learn more here: https://nextjs.org/telemetry
 # Uncomment the following line in case you want to disable telemetry during the build.

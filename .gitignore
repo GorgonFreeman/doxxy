@@ -34,6 +34,9 @@ yarn-error.log*
 .env
 .env*.local
 
+# Production Cloud Run env (copy from deploy/cloud-run.env.yaml.example)
+deploy/cloud-run.env.yaml
+
 # vercel
 .vercel
 
