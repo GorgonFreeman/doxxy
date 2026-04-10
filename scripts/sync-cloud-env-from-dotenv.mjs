@@ -32,6 +32,19 @@ if (!fs.existsSync(envPath)) {
 const raw = fs.readFileSync(envPath, 'utf8')
 const all = parse(raw)
 
+/** Do not ship local Meilisearch URLs to Cloud Run (would point at the container itself). */
+const cloudEnv = { ...all }
+const meiliHost = String(all.MEILISEARCH_HOST || '')
+  .trim()
+  .toLowerCase()
+if (
+  meiliHost &&
+  (meiliHost.includes('127.0.0.1') || meiliHost.includes('localhost'))
+) {
+  cloudEnv.MEILISEARCH_HOST = ''
+  cloudEnv.MEILISEARCH_API_KEY = ''
+}
+
 const cloudDb = (all.CLOUD_DATABASE_URL || '').trim()
 const databaseUrl = cloudDb || (all.DATABASE_URL || '').trim()
 
@@ -63,7 +76,7 @@ const lines = [
 ]
 
 for (const key of KEYS_OUT) {
-  lines.push(`${ key }: ${ yamlScalar(all[key]) }`)
+  lines.push(`${ key }: ${ yamlScalar(cloudEnv[key]) }`)
 }
 
 fs.mkdirSync(path.dirname(outPath), { recursive: true })
