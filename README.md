@@ -49,25 +49,26 @@ With `MEILISEARCH_HOST` set, publishing a page updates the `pages` index. The si
 
 ## Production notes (GCP / Cloud Run)
 
-- Run against **Cloud SQL for PostgreSQL**; set `DATABASE_URL`.
+- Run against **Cloud SQL for PostgreSQL**; set **`CLOUD_DATABASE_URL`** in `.env` (synced into Cloud Run env).
 - Run **Meilisearch** (Cloud Run service, Compute Engine VM, or Meilisearch Cloud) and set `MEILISEARCH_*`.
 - Prefer `DATABASE_PUSH=false` after initial schema migration; use Payload migrations for long-lived environments.
 - Set `DOCS_SESSION_SECRET` and `PAYLOAD_SECRET` to strong values.
 
 ### Deploy to Google Cloud Run
 
-1. Install and log in: [Google Cloud SDK](https://cloud.google.com/sdk/docs/install), then `gcloud auth login` and `gcloud config set project YOUR_PROJECT_ID`.
-2. Copy `deploy/cloud-run.env.yaml.example` to `deploy/cloud-run.env.yaml` (this file is gitignored) and set production `DATABASE_URL`, `PAYLOAD_SECRET`, `DOCS_SESSION_SECRET`, optional `DOCS_PASSWORD_HASH`, and optional Meilisearch variables.
-3. Deploy (Artifact Registry + Cloud Build + Cloud Run):
+Set **`GCP_PROJECT_ID`** (and optionally **`GCP_REGION`**, **`SERVICE_NAME`**, **`AR_REPOSITORY`**) in repo-root **`.env`**. **`npm run env:sync-cloud`** transposes app secrets into gitignored **`deploy/cloud-run.env.yaml`** for `gcloud run deploy`.
+
+1. Install and log in: [Google Cloud SDK](https://cloud.google.com/sdk/docs/install), then `gcloud auth login`.
+2. In `.env`, set **`GCP_PROJECT_ID`**, **`CLOUD_DATABASE_URL`** for Cloud SQL / production Postgres, plus `PAYLOAD_SECRET`, `DOCS_SESSION_SECRET`, etc.
+3. Deploy (sync + Artifact Registry + Cloud Build + Cloud Run):
 
 ```bash
-export GCP_PROJECT_ID=your-gcp-project-id
 npm run deploy:gcp
 ```
 
-Optional environment overrides: `GCP_REGION` (default `us-central1`), `SERVICE_NAME` (default `doxxy`), `AR_REPOSITORY` (default `doxxy`), `TAG` (default short git SHA), `ENV_VARS_FILE` (path to your env YAML if not `deploy/cloud-run.env.yaml`).
+`deploy:gcp` runs `env:sync-cloud` first. Override `.env` values for one shot with shell exports: `GCP_PROJECT_ID`, `GCP_REGION`, `SERVICE_NAME`, `AR_REPOSITORY`, `TAG`, or `ENV_VARS_FILE`.
 
-For **Cloud SQL**, attach the instance to the service (for example `--add-cloudsql-instances=PROJECT:REGION:INSTANCE` on `gcloud run deploy`) and use a `DATABASE_URL` that matches Google’s Unix socket or private IP pattern. You can edit the final `gcloud run deploy` invocation in `scripts/deploy-cloud-run.sh` after the first successful deploy.
+For **Cloud SQL**, attach the instance to the service (for example `--add-cloudsql-instances=PROJECT:REGION:INSTANCE` on `gcloud run deploy`) and use a `CLOUD_DATABASE_URL` that matches Google’s Unix socket or private IP pattern. You can extend `scripts/deploy-cloud-run.sh` after the first successful deploy.
 
 ## Scripts
 
@@ -78,3 +79,5 @@ For **Cloud SQL**, attach the instance to the service (for example `--add-clouds
 | `npm run start`        | `next start`           |
 | `npm run generate:types` | Regenerate `payload-types.ts` |
 | `npm run generate:importmap` | Regenerate Payload import map |
+| `npm run env:sync-cloud` | `.env` → `deploy/cloud-run.env.yaml` |
+| `npm run deploy:gcp` | Cloud Build + Cloud Run deploy |

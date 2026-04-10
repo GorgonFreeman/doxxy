@@ -13,7 +13,8 @@
     "lint": "cross-env NODE_OPTIONS=--no-deprecation eslint .",
     "payload": "cross-env NODE_OPTIONS=--no-deprecation payload",
     "start": "cross-env NODE_OPTIONS=--no-deprecation next start",
-    "deploy:gcp": "bash scripts/deploy-cloud-run.sh"
+    "deploy:gcp": "bash scripts/deploy-cloud-run.sh",
+    "env:sync-cloud": "node scripts/sync-cloud-env-from-dotenv.mjs"
   },
   "dependencies": {
     "@payloadcms/db-postgres": "3.82.1",

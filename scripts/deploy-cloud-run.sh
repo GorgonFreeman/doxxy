@@ -2,30 +2,38 @@
 # Deploy Doxxy to Cloud Run: Artifact Registry + Cloud Build + Cloud Run.
 # Prerequisites: gcloud CLI, billing enabled, APIs allowed.
 #
-# 1) Copy deploy/cloud-run.env.yaml.example → deploy/cloud-run.env.yaml and edit.
-# 2) Run:
-#    export GCP_PROJECT_ID=your-project-id
-#    ./scripts/deploy-cloud-run.sh
+# GCP project / region / service / Artifact Registry repo: repo-root `.env`
+# (`GCP_PROJECT_ID`, optional `GCP_REGION`, `SERVICE_NAME`, `AR_REPOSITORY`).
+# Cloud Run app env: generated from `.env` via sync (runs automatically).
 #
-# Optional: GCP_REGION (default us-central1), SERVICE_NAME (default doxxy),
-# AR_REPOSITORY (default doxxy), TAG (default git short SHA or "latest").
+#   npm run deploy:gcp
+#
+# Shell overrides (optional): GCP_PROJECT_ID, GCP_REGION, SERVICE_NAME, AR_REPOSITORY, TAG, ENV_VARS_FILE.
 
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "${ROOT_DIR}"
 
-PROJECT_ID="${GCP_PROJECT_ID:?Set GCP_PROJECT_ID to your Google Cloud project id}"
-REGION="${GCP_REGION:-us-central1}"
-SERVICE="${SERVICE_NAME:-doxxy}"
-REPO="${AR_REPOSITORY:-doxxy}"
+node "${ROOT_DIR}/scripts/sync-cloud-env-from-dotenv.mjs"
+
+IFS=$'\t' read -r _ENV_PROJECT _ENV_REGION _ENV_SERVICE _ENV_REPO < <(node "${ROOT_DIR}/scripts/read-gcp-deploy-from-dotenv.mjs")
+
+PROJECT_ID="${GCP_PROJECT_ID:-${_ENV_PROJECT}}"
+REGION="${GCP_REGION:-${_ENV_REGION}}"
+SERVICE="${SERVICE_NAME:-${_ENV_SERVICE}}"
+REPO="${AR_REPOSITORY:-${_ENV_REPO}}"
 TAG="${TAG:-$(git rev-parse --short HEAD 2>/dev/null || echo latest)}"
 IMAGE="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPO}/${SERVICE}:${TAG}"
 ENV_FILE="${ENV_VARS_FILE:-${ROOT_DIR}/deploy/cloud-run.env.yaml}"
 
 if [[ ! -f "${ENV_FILE}" ]]; then
-  echo "Missing ${ENV_FILE}"
-  echo "Copy deploy/cloud-run.env.yaml.example to deploy/cloud-run.env.yaml and fill in secrets."
+  echo "Missing ${ENV_FILE} — run: npm run env:sync-cloud"
+  exit 1
+fi
+
+if [[ -z "${PROJECT_ID}" ]]; then
+  echo "Set GCP_PROJECT_ID in .env (or export it before deploy)"
   exit 1
 fi
 
