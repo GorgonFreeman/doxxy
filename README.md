@@ -24,7 +24,7 @@ routes until the reader session cookie is issued.
 - **Next.js 16** + **Payload 3** (PostgreSQL)
 - **Lexical** rich text: tables, blockquote, lists, links, uploads, slash menu (Payload defaults) plus **callouts**, **toggles** (`details`), **embeds** (YouTube / Vimeo), and **code blocks**
 - **Meilisearch** for search (optional; published pages only, same gate as docs)
-- **Cloud Run**: `Dockerfile` + `next.config` `output: 'standalone'`
+- **Cloud Run**: `Dockerfile` + `next.config` `output: 'standalone'`; deploy pushes to **`gcr.io/$GCP_PROJECT_ID/$AR_REPOSITORY`** via Cloud Build
 
 ## Hybrid content
 
@@ -49,10 +49,11 @@ With `MEILISEARCH_HOST` set, publishing a page updates the `pages` index. The si
 
 ## Production notes (GCP / Cloud Run)
 
-- Run against **Cloud SQL for PostgreSQL**; set **`CLOUD_DATABASE_URL`** in `.env` (synced into Cloud Run env).
-- Run **Meilisearch** (Cloud Run service, Compute Engine VM, or Meilisearch Cloud) and set `MEILISEARCH_*`.
-- Prefer `DATABASE_PUSH=false` after initial schema migration; use Payload migrations for long-lived environments.
-- Set `DOCS_SESSION_SECRET` and `PAYLOAD_SECRET` to strong values.
+- **Postgres**: set **`CLOUD_DATABASE_URL`** in `.env` (synced as `DATABASE_URL` on Cloud Run). For **Cloud SQL** with the Auth Proxy connector, also set **`CLOUDSQL_INSTANCE`** to `PROJECT_ID:REGION:INSTANCE` so deploy passes `--add-cloudsql-instances`. Grant the Cloud Run service account **Cloud SQL Client** on the instance.
+- **Meilisearch**: run it somewhere reachable from Cloud Run (separate service, VM, or Meilisearch Cloud) and set **`MEILISEARCH_HOST`** / **`MEILISEARCH_API_KEY`**. After a fresh Meili or bulk content change, run **`npm run search:reindex`** against a DB that has the same data (local with proxy or a one-off job).
+- **Schema**: first deploy can use **`DATABASE_PUSH=true`** once if you accept auto-push; for ongoing changes prefer **`DATABASE_PUSH=false`** and run **`npm run db:migrate`** (Payload migrations in `src/migrations/`) before or as part of release.
+- **Media (GCS)**: set **`GCS_BUCKET`** (and optional **`GCS_PROJECT_ID`**, **`GCS_MEDIA_PUBLIC`**) in `.env`; sync includes these keys. Grant the default Cloud Run runtime service account **Storage Object Admin** (or a custom role) on that bucket.
+- Set **`DOCS_SESSION_SECRET`** and **`PAYLOAD_SECRET`** to strong values (≥ 32 characters); `npm run env:sync-cloud` enforces this.
 
 ### Deploy to Google Cloud Run
 
@@ -68,7 +69,7 @@ npm run deploy:gcp
 
 `deploy:gcp` runs `env:sync-cloud` first. Override `.env` values for one shot with shell exports: `GCP_PROJECT_ID`, `GCP_REGION`, `SERVICE_NAME`, `AR_REPOSITORY`, `TAG`, or `ENV_VARS_FILE`.
 
-For **Cloud SQL**, attach the instance to the service (for example `--add-cloudsql-instances=PROJECT:REGION:INSTANCE` on `gcloud run deploy`) and use a `CLOUD_DATABASE_URL` that matches Google’s Unix socket or private IP pattern. You can extend `scripts/deploy-cloud-run.sh` after the first successful deploy.
+For **Cloud SQL**, set **`CLOUDSQL_INSTANCE`** in `.env`; `scripts/deploy-cloud-run.sh` adds **`--add-cloudsql-instances`**. Use a **`CLOUD_DATABASE_URL`** that matches the [Unix socket or private IP pattern](https://cloud.google.com/sql/docs/postgres/connect-run) for your setup.
 
 ## Scripts
 
@@ -77,6 +78,8 @@ For **Cloud SQL**, attach the instance to the service (for example `--add-clouds
 | `npm run dev`          | Next + Payload dev     |
 | `npm run build`        | Production build       |
 | `npm run start`        | `next start`           |
+| `npm run db:migrate`   | Run Payload Postgres migrations |
+| `npm run search:reindex` | Rebuild Meilisearch index for all published pages (needs DB + Meili env) |
 | `npm run generate:types` | Regenerate `payload-types.ts` |
 | `npm run generate:importmap` | Regenerate Payload import map |
 | `npm run env:sync-cloud` | `.env` → `deploy/cloud-run.env.yaml` |

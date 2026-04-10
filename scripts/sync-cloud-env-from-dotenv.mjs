@@ -1,7 +1,7 @@
 /**
  * Transpose selected keys from repo-root .env into deploy/cloud-run.env.yaml (gitignored).
  *
- * Uses CLOUD_DATABASE_URL when set; otherwise DATABASE_URL (often local only — see warning).
+ * Uses CLOUD_DATABASE_URL when set; otherwise DATABASE_URL (usually local only — see warning).
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -19,6 +19,9 @@ const KEYS_OUT = [
   'MEILISEARCH_HOST',
   'MEILISEARCH_API_KEY',
   'DATABASE_PUSH',
+  'GCS_BUCKET',
+  'GCS_PROJECT_ID',
+  'GCS_MEDIA_PUBLIC',
 ]
 
 if (!fs.existsSync(envPath)) {
@@ -36,6 +39,17 @@ if (!cloudDb && databaseUrl) {
   console.warn(
     'sync-cloud-env-from-dotenv: CLOUD_DATABASE_URL is empty; writing DATABASE_URL to Cloud Run env (local Docker URL will fail in GCP).',
   )
+}
+
+const payloadSecret = String(all.PAYLOAD_SECRET || '')
+const docsSession = String(all.DOCS_SESSION_SECRET || all.PAYLOAD_SECRET || '')
+if (payloadSecret.length < 32) {
+  console.error('sync-cloud-env-from-dotenv: PAYLOAD_SECRET must be at least 32 characters for production.')
+  process.exit(1)
+}
+if (docsSession.length < 32) {
+  console.error('sync-cloud-env-from-dotenv: DOCS_SESSION_SECRET (or PAYLOAD_SECRET) must be at least 32 characters.')
+  process.exit(1)
 }
 
 function yamlScalar(value) {

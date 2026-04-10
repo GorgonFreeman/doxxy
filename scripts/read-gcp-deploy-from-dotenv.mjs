@@ -28,4 +28,5 @@ if (!project) {
   process.exit(1)
 }
 
-process.stdout.write([project, region, service, repo].join('\t'))
+// Trailing newline required: bash `read` exits non‑zero on macOS otherwise.
+process.stdout.write(`${ [project, region, service, repo].join('\t') }\n`)

@@ -1,14 +1,13 @@
 #!/usr/bin/env bash
-# Deploy Doxxy to Cloud Run: Artifact Registry + Cloud Build + Cloud Run.
-# Prerequisites: gcloud CLI, billing enabled, APIs allowed.
+# Deploy Doxxy to Cloud Run: Cloud Build (Dockerfile) + push to gcr.io + deploy.
 #
-# GCP project / region / service / Artifact Registry repo: repo-root `.env`
-# (`GCP_PROJECT_ID`, optional `GCP_REGION`, `SERVICE_NAME`, `AR_REPOSITORY`).
-# Cloud Run app env: generated from `.env` via sync (runs automatically).
+# Required in .env: GCP_PROJECT_ID, secrets (see .env.example).
+# Optional in .env: CLOUDSQL_INSTANCE (e.g. my-project:us-central1:my-instance) for --add-cloudsql-instances.
+#
+# Optional shell exports (defaults in parentheses): CLOUD_RUN_MEMORY (2Gi), CLOUD_RUN_TIMEOUT (900s),
+# CLOUD_RUN_MIN_INSTANCES (0), CLOUD_RUN_MAX_INSTANCES (10).
 #
 #   npm run deploy:gcp
-#
-# Shell overrides (optional): GCP_PROJECT_ID, GCP_REGION, SERVICE_NAME, AR_REPOSITORY, TAG, ENV_VARS_FILE.
 
 set -euo pipefail
 
@@ -24,8 +23,10 @@ REGION="${GCP_REGION:-${_ENV_REGION}}"
 SERVICE="${SERVICE_NAME:-${_ENV_SERVICE}}"
 REPO="${AR_REPOSITORY:-${_ENV_REPO}}"
 TAG="${TAG:-$(git rev-parse --short HEAD 2>/dev/null || echo latest)}"
-IMAGE="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPO}/${SERVICE}:${TAG}"
+IMAGE="gcr.io/${PROJECT_ID}/${REPO}:${TAG}"
 ENV_FILE="${ENV_VARS_FILE:-${ROOT_DIR}/deploy/cloud-run.env.yaml}"
+
+CLOUDSQL_INSTANCE="$(node "${ROOT_DIR}/scripts/dotenv-value.mjs" CLOUDSQL_INSTANCE 2>/dev/null || true)"
 
 if [[ ! -f "${ENV_FILE}" ]]; then
   echo "Missing ${ENV_FILE} — run: npm run env:sync-cloud"
@@ -39,34 +40,35 @@ fi
 
 gcloud config set project "${PROJECT_ID}"
 
-gcloud services enable \
-  run.googleapis.com \
-  artifactregistry.googleapis.com \
-  cloudbuild.googleapis.com \
-  --project "${PROJECT_ID}"
-
-if ! gcloud artifacts repositories describe "${REPO}" --location="${REGION}" --project "${PROJECT_ID}" &>/dev/null; then
-  gcloud artifacts repositories create "${REPO}" \
-    --repository-format=docker \
-    --location="${REGION}" \
-    --project "${PROJECT_ID}" \
-    --description="Container images for ${SERVICE}"
+_SERVICES=(run.googleapis.com cloudbuild.googleapis.com containerregistry.googleapis.com)
+if [[ -n "${CLOUDSQL_INSTANCE}" ]]; then
+  _SERVICES+=(sqladmin.googleapis.com)
 fi
+gcloud services enable "${_SERVICES[@]}" --project "${PROJECT_ID}"
 
 gcloud builds submit \
   --project "${PROJECT_ID}" \
-  --config="${ROOT_DIR}/cloudbuild.yaml" \
-  --substitutions="_IMAGE=${IMAGE}" \
+  --tag="${IMAGE}" \
   "${ROOT_DIR}"
 
-gcloud run deploy "${SERVICE}" \
-  --project "${PROJECT_ID}" \
-  --image="${IMAGE}" \
-  --region="${REGION}" \
-  --platform=managed \
-  --allow-unauthenticated \
-  --port=3000 \
-  --memory=1Gi \
+_RUN_OPTS=(
+  --project "${PROJECT_ID}"
+  --image="${IMAGE}"
+  --region="${REGION}"
+  --platform=managed
+  --allow-unauthenticated
+  --port=3000
+  --memory="${CLOUD_RUN_MEMORY:-2Gi}"
+  --timeout="${CLOUD_RUN_TIMEOUT:-900}"
+  --min-instances="${CLOUD_RUN_MIN_INSTANCES:-0}"
+  --max-instances="${CLOUD_RUN_MAX_INSTANCES:-10}"
   --env-vars-file="${ENV_FILE}"
+)
+
+if [[ -n "${CLOUDSQL_INSTANCE}" ]]; then
+  _RUN_OPTS+=(--add-cloudsql-instances="${CLOUDSQL_INSTANCE}")
+fi
+
+gcloud run deploy "${SERVICE}" "${_RUN_OPTS[@]}"
 
 echo "Deployed ${SERVICE} (${IMAGE})"
